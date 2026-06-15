@@ -1,0 +1,118 @@
+INFORME DE SEGURIDAD IMPLEMENTADA
+Sistema de Gestion de Eventos con Ticketing
+Proyecto Final - Desarrollo de Aplicaciones Web II
+Universidad de la Costa
+=====================================================
+
+1. AUTENTICACION CON JWT
+------------------------
+Se implemento autenticacion basada en JSON Web Tokens (JWT).
+Al iniciar sesion, el servidor genera un token firmado con una
+clave secreta que expira en 2 horas. Este token debe enviarse
+en el header Authorization de cada peticion protegida.
+
+Ninguna ruta sensible es accesible sin un token valido.
+Si el token esta vencido o fue manipulado, el servidor
+responde con 401 Unauthorized.
+
+Libreria: jsonwebtoken
+
+2. HASH DE CONTRASENAS
+----------------------
+Las contrasenas nunca se almacenan en texto plano.
+Al registrarse, la contrasena se procesa con bcrypt usando
+un salt de 10 rondas antes de guardarse en la base de datos.
+
+Al hacer login, se compara la contrasena ingresada contra
+el hash almacenado. Aunque la base de datos fuera comprometida,
+las contrasenas no podrian recuperarse.
+
+Libreria: bcryptjs
+
+3. ROLES Y AUTORIZACION
+-----------------------
+El sistema tiene dos roles: admin y cliente.
+El middleware requiereRol() verifica el rol del usuario
+antes de permitir el acceso a rutas restringidas.
+
+- Solo admin puede crear, editar y eliminar eventos.
+- Solo admin puede ver todos los tickets del sistema.
+- Un cliente solo puede ver y comprar sus propios tickets.
+
+Un cliente que intente acceder a una ruta de admin
+recibe 403 Forbidden.
+
+4. RATE LIMITING (OWASP - Fuerza Bruta)
+----------------------------------------
+Se configuro express-rate-limit para limitar el numero
+de peticiones por IP en un periodo de tiempo.
+
+- API general: maximo 100 peticiones cada 15 minutos.
+- Ruta de login: maximo 5 intentos cada 15 minutos.
+
+Esto previene ataques de fuerza bruta contra el login
+y ataques de denegacion de servicio (DoS) contra la API.
+
+Libreria: express-rate-limit
+
+5. HEADERS DE SEGURIDAD CON HELMET (OWASP)
+-------------------------------------------
+Se uso Helmet.js para configurar headers HTTP de seguridad
+en todas las respuestas del servidor. Estos headers protegen
+contra vulnerabilidades comunes del navegador.
+
+Headers configurados:
+- Content-Security-Policy: restringe de donde se pueden
+  cargar scripts, estilos e imagenes. Previene XSS.
+- X-Frame-Options: SAMEORIGIN. Previene clickjacking.
+- X-Content-Type-Options: nosniff. Previene MIME sniffing.
+- Strict-Transport-Security: fuerza uso de HTTPS.
+- X-DNS-Prefetch-Control: off. Controla prefetch de DNS.
+
+Libreria: helmet
+
+6. VALIDACION DE ENTRADAS (OWASP - Injection)
+----------------------------------------------
+Todos los datos enviados por el usuario son validados
+en el servidor antes de procesarse.
+
+- El email debe tener formato valido.
+- La contrasena debe tener minimo 6 caracteres.
+- La capacidad de un evento debe ser un numero mayor a 0.
+- El precio debe ser un numero positivo.
+- La fecha debe tener formato ISO8601 valido.
+
+Si alguna validacion falla, el servidor responde con
+400 Bad Request y detalla el error sin procesar los datos.
+
+Libreria: express-validator
+
+7. LIMITE DE PAYLOAD
+--------------------
+El servidor rechaza peticiones cuyo cuerpo supere 10kb.
+Esto previene ataques donde se envian grandes volumenes
+de datos para consumir memoria del servidor.
+
+Configuracion: express.json({ limit: '10kb' })
+
+8. CONTROL DE CAPACIDAD CON TRANSACCIONES
+------------------------------------------
+La logica de compra y reserva de tickets verifica la
+capacidad disponible antes de confirmar cualquier operacion.
+
+Se considera como cupo ocupado:
+- Tickets en estado pagado.
+- Tickets en estado reservado cuya reserva no ha expirado.
+
+Esto previene la sobreventa de tickets (race condition)
+aunque multiples usuarios intenten comprar al mismo tiempo.
+
+=====================================================
+VULNERABILIDADES OWASP CUBIERTAS:
+
+A01 - Broken Access Control     -> Roles y JWT
+A02 - Cryptographic Failures    -> bcrypt en contrasenas
+A03 - Injection                 -> express-validator
+A05 - Security Misconfiguration -> Helmet headers
+A07 - Auth Failures             -> Rate limiting en login
+=====================================================
