@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eventos Ticketing</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #0f1115; color: #e8eaed; }
+    .wrap { max-width: 900px; margin: 0 auto; padding: 24px; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; border-bottom: 1px solid #2a2e37; padding-bottom: 16px; }
+    h1 { font-size: 22px; }
+    .card { background: #1a1d24; border: 1px solid #2a2e37; border-radius: 10px; padding: 18px; margin-bottom: 14px; }
+    .evento h3 { margin-bottom: 6px; }
+    .meta { color: #9aa0aa; font-size: 14px; margin-bottom: 4px; }
+    button { background: #3b82f6; color: #fff; border: none; padding: 9px 16px; border-radius: 7px; cursor: pointer; font-size: 14px; }
+    button:hover { background: #2563eb; }
+    button.ghost { background: transparent; border: 1px solid #3b82f6; color: #3b82f6; }
+    button:disabled { background: #444; cursor: not-allowed; }
+    input, select { width: 100%; padding: 9px; margin: 6px 0; background: #0f1115; border: 1px solid #2a2e37; border-radius: 7px; color: #e8eaed; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 5px; font-size: 12px; }
+    .tag.pagado { background: #14532d; color: #86efac; }
+    .tag.reservado { background: #78350f; color: #fcd34d; }
+    .tag.expirado { background: #450a0a; color: #fca5a5; }
+    .msg { padding: 10px; border-radius: 7px; margin-bottom: 12px; font-size: 14px; }
+    .msg.error { background: #450a0a; color: #fca5a5; }
+    .msg.ok { background: #14532d; color: #86efac; }
+    nav button { margin-right: 8px; }
+    .disp { color: #86efac; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+    const API = '/api';
+
+    function api(path, method = 'GET', body, token) {
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      return fetch(API + path, { method, headers, body: body ? JSON.stringify(body) : undefined })
+        .then(async (r) => { const d = await r.json(); if (!r.ok) throw d; return d; });
+    }
+
+    function App() {
+      const [token, setToken] = useState(null);
+      const [usuario, setUsuario] = useState(null);
+      const [vista, setVista] = useState('eventos');
+      const [msg, setMsg] = useState(null);
+
+      const flash = (texto, tipo='ok') => { setMsg({ texto, tipo }); setTimeout(() => setMsg(null), 3500); };
+
+      if (!token) return <Auth onLogin={(t, u) => { setToken(t); setUsuario(u); }} flash={flash} msg={msg} />;
+
+      return (
+        <div className="wrap">
+          <header>
+            <h1>🎟️ Eventos Ticketing</h1>
+            <div>
+              <span className="meta">{usuario.nombre} ({usuario.rol})</span>{' '}
+              <button className="ghost" onClick={() => { setToken(null); setUsuario(null); }}>Salir</button>
+            </div>
+          </header>
+          <nav style={{ marginBottom: 16 }}>
+            <button onClick={() => setVista('eventos')}>Eventos</button>
+            <button onClick={() => setVista('tickets')}>Mis Tickets</button>
+            {usuario.rol === 'admin' && <button onClick={() => setVista('admin')}>Admin</button>}
+          </nav>
+          {msg && <div className={'msg ' + msg.tipo}>{msg.texto}</div>}
+          {vista === 'eventos' && <Eventos token={token} flash={flash} />}
+          {vista === 'tickets' && <MisTickets token={token} flash={flash} />}
+          {vista === 'admin' && usuario.rol === 'admin' && <Admin token={token} flash={flash} />}
+        </div>
+      );
+    }
+
+    function Auth({ onLogin, flash, msg }) {
+      const [modo, setModo] = useState('login');
+      const [form, setForm] = useState({ nombre: '', email: '', password: '' });
+      const [error, setError] = useState(null);
+
+      const submit = async () => {
+        setError(null);
+        try {
+          const path = modo === 'login' ? '/auth/login' : '/auth/register';
+          const d = await api(path, 'POST', form);
+          onLogin(d.token, d.usuario);
+        } catch (e) {
+          setError(e.error || (e.errores && e.errores[0].msg) || 'Error');
+        }
+      };
+
+      return (
+        <div className="wrap" style={{ maxWidth: 380, marginTop: 80 }}>
+          <h1 style={{ marginBottom: 20 }}>🎟️ Eventos Ticketing</h1>
+          <div className="card">
+            <h3 style={{ marginBottom: 12 }}>{modo === 'login' ? 'Iniciar sesion' : 'Registro'}</h3>
+            {error && <div className="msg error">{error}</div>}
+            {modo === 'register' && (
+              <input placeholder="Nombre" value={form.nombre}
+                onChange={(e) => setForm({ ...form, nombre: e.target.value })} />
+            )}
+            <input placeholder="Email" value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            <input type="password" placeholder="Password" value={form.password}
+              onChange={(e) => setForm({ ...form, password: e.target.value })} />
+            <button style={{ width: '100%', marginTop: 8 }} onClick={submit}>
+              {modo === 'login' ? 'Entrar' : 'Crear cuenta'}
+            </button>
+            <p className="meta" style={{ marginTop: 12, cursor: 'pointer' }}
+              onClick={() => { setModo(modo === 'login' ? 'register' : 'login'); setError(null); }}>
+              {modo === 'login' ? '¿No tienes cuenta? Registrate' : '¿Ya tienes cuenta? Inicia sesion'}
+            </p>
+            <p className="meta" style={{ marginTop: 8 }}>Demo: admin@eventos.com / admin123</p>
+          </div>
+        </div>
+      );
+    }
+
+    function Eventos({ token, flash }) {
+      const [eventos, setEventos] = useState([]);
+      const cargar = () => api('/eventos').then(setEventos).catch(() => {});
+      useEffect(() => { cargar(); }, []);
+
+      const comprar = async (evento_id) => {
+        try {
+          await api('/tickets/comprar', 'POST', { evento_id }, token);
+          flash('¡Compra confirmada!');
+          cargar();
+        } catch (e) { flash(e.error || 'Error', 'error'); }
+      };
+      const reservar = async (evento_id) => {
+        try {
+          await api('/tickets/reservar', 'POST', { evento_id }, token);
+          flash('Reserva creada (10 min)');
+          cargar();
+        } catch (e) { flash(e.error || 'Error', 'error'); }
+      };
+
+      return (
+        <div>
+          {eventos.map((e) => (
+            <div className="card evento" key={e.id}>
+              <h3>{e.nombre}</h3>
+              <div className="meta">{e.descripcion}</div>
+              <div className="meta">📍 {e.lugar}</div>
+              <div className="meta">📅 {new Date(e.fecha).toLocaleString('es-CO')}</div>
+              <div className="meta">💲 ${Number(e.precio).toLocaleString('es-CO')} · <span className="disp">{e.disponibles} disponibles</span></div>
+              <div className="row" style={{ marginTop: 10 }}>
+                <button onClick={() => comprar(e.id)} disabled={e.disponibles <= 0}>Comprar</button>
+                <button className="ghost" onClick={() => reservar(e.id)} disabled={e.disponibles <= 0}>Reservar</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    function MisTickets({ token, flash }) {
+      const [tickets, setTickets] = useState([]);
+      const cargar = () => api('/tickets/mis-tickets', 'GET', null, token).then(setTickets).catch(() => {});
+      useEffect(() => { cargar(); }, []);
+
+      const pagar = async (ticket_id) => {
+        try {
+          await api('/tickets/comprar', 'POST', { ticket_id }, token);
+          flash('Pago confirmado');
+          cargar();
+        } catch (e) { flash(e.error || 'Error', 'error'); }
+      };
+
+      if (!tickets.length) return <p className="meta">No tienes tickets aun.</p>;
+      return (
+        <div>
+          {tickets.map((t) => (
+            <div className="card" key={t.id}>
+              <h3>{t.Evento?.nombre || 'Evento'}</h3>
+              <div className="meta">Codigo: {t.codigo_unico}</div>
+              <div className="meta">Estado: <span className={'tag ' + t.estado}>{t.estado}</span></div>
+              {t.estado === 'reservado' && (
+                <button style={{ marginTop: 8 }} onClick={() => pagar(t.id)}>Pagar ahora</button>
+              )}
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    function Admin({ token, flash }) {
+      const [form, setForm] = useState({ nombre: '', descripcion: '', fecha: '', lugar: '', capacidad: 10, precio: 0 });
+      const crear = async () => {
+        try {
+          await api('/eventos', 'POST', form, token);
+          flash('Evento creado');
+          setForm({ nombre: '', descripcion: '', fecha: '', lugar: '', capacidad: 10, precio: 0 });
+        } catch (e) { flash(e.error || (e.errores && e.errores[0].msg) || 'Error', 'error'); }
+      };
+      return (
+        <div className="card">
+          <h3 style={{ marginBottom: 10 }}>Crear evento</h3>
+          <input placeholder="Nombre" value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} />
+          <input placeholder="Descripcion" value={form.descripcion} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} />
+          <input type="datetime-local" value={form.fecha} onChange={(e) => setForm({ ...form, fecha: e.target.value })} />
+          <input placeholder="Lugar" value={form.lugar} onChange={(e) => setForm({ ...form, lugar: e.target.value })} />
+          <div className="row">
+            <input type="number" placeholder="Capacidad" value={form.capacidad} onChange={(e) => setForm({ ...form, capacidad: +e.target.value })} />
+            <input type="number" placeholder="Precio" value={form.precio} onChange={(e) => setForm({ ...form, precio: +e.target.value })} />
+          </div>
+          <button style={{ marginTop: 8 }} onClick={crear}>Crear</button>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
